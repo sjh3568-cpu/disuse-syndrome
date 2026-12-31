@@ -459,7 +459,7 @@ function renderBarChart(dedupData, titles, elId) {
 }
 
 function renderGroupTable(dedupData, tbodyId, colspan) {
-  const hospMap = {}, deptMap = {};
+  const hospMap = Object.create(null), deptMap = Object.create(null);
   dedupData.forEach(d => {
     const hosp = d.hospital || '미입력';
     if (!hospMap[hosp]) hospMap[hosp] = { count: 0, scores: [] };

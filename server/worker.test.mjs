@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import w, { summary } from './worker.js';
 let rows, mode, puts;
 globalThis.fetch = async (u, o = {}) => {
-  if (o.method === 'PUT') { puts++; if (mode === 'nowrite') return new Response('{}', { status: 403 }); rows = JSON.parse(o.body); return new Response('{}'); }
+  if (o.method === 'PUT') { puts++; if (mode === 'nowrite') return new Response('{}', { status: 403 }); rows = JSON.parse(o.body); if (mode === 'race') { mode = ''; rows = [...rows.slice(0, -1), { name: '동시' }]; } return new Response('{}'); }
   return mode === 'down' ? new Response('{}', { status: 429 }) : mode === 'odd' ? new Response('{"message":"x"}') : new Response(JSON.stringify({ record: rows }));
 };
 let left = 99; const lim = { limit: async () => ({ success: left-- > 0 }) };
-const env = { STORE_ID: 'x', STORE_KEY: '열쇠값', ADMIN_PW: '긴 비밀번호 한 줄', SUBMITS: lim, LOGINS: lim };
+const env = { STORE_ID: 'x', STORE_KEY: '열쇠값', ADMIN_PW: '긴 비밀번호 한 줄', SUBMITS: lim, LOGINS: lim, WAIT: 0 };
 const call = async (m, at, body, pw) => { const r = await w.fetch(new Request('https://t' + at, { method: m, body: body && JSON.stringify(body), headers: pw ? { authorization: 'Bearer ' + encodeURIComponent(pw) } : {} }), env, { waitUntil() {} }); const t = await r.text(); assert.ok(!t.includes('열쇠값')); return [r.status, t]; };
 const items = (n = 7) => Array.from({ length: 10 }, (_, i) => ({ q: i + 1, correct: i < n }));
 const good = { name: '가나', dept: '3병동', hospital: '복주회복병원', level: 'basic', items: items() };
@@ -24,3 +24,5 @@ test('관리자: 보기와 고른 한 건만 지우기, 자리가 밀렸으면 �
   rows[0] = { ...rows[0], name: '<img src=x onerror=a()>', score: '<b>', level: '"><b>', items: [{ q: '<i>', correct: 'x' }] }; const [, v] = await call('GET', '/admin', null, env.ADMIN_PW); assert.ok(!/[<>]/.test(v)); const [x] = JSON.parse(v).rows; assert.equal((await call('DELETE', '/admin', { idx: 0, ...x }, env.ADMIN_PW))[0], 200); assert.equal(rows.length, 1); });
 test('요약: 이름 없음, 3명 안 되는 부서 없음', async () => { fresh(); rows.push({ name: '혼자', dept: '나', score: 1 }); const [, t] = await call('GET', '/summary'); assert.ok(!/사람|혼자|"나"/.test(t)); const s = JSON.parse(t); assert.equal(s.people, 4); assert.deepEqual(s.depts, [{ dept: '가', avg: 7, count: 3 }]); assert.deepEqual(summary([]).depts, []); });
 test('너무 잦으면 거절', async () => { fresh(); left = 0; assert.equal((await call('POST', '/submit', good))[0], 429); assert.equal((await call('GET', '/admin', null, env.ADMIN_PW))[0], 429); });
+test('같은 때 낸 사람에게 밀려나면 다시 넣음 — 둘 다 남고 겹치지 않음', async () => { fresh(); mode = 'race'; assert.equal((await call('POST', '/submit', good))[0], 200); assert.deepEqual(rows.slice(3).map((r) => r.name), ['동시', '가나']); });
+test('부서 칸에 constructor 같은 이름이 와도 요약이 멈추지 않음', () => { for (const dept of ['constructor', '__proto__', 'toString']) assert.equal(summary([{ name: 'a', dept, score: 5 }]).people, 1); });

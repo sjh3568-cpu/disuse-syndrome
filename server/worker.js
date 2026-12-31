@@ -35,7 +35,7 @@ let kept = null;   // 요약은 5분 동안 같은 답 — 창고 부르는 횟�
 
 export function summary(rows) {
   const last = [...new Map(rows.map((r) => [r.name + '__' + (r.dept || ''), r])).values()];
-  const avg = (l) => Math.round(l.reduce((s, r) => s + r.score, 0) / l.length * 10) / 10, by = {};
+  const avg = (l) => Math.round(l.reduce((s, r) => s + r.score, 0) / l.length * 10) / 10, by = Object.create(null);   // 부서 칸은 아무 글이나 온다 — 'constructor' 같은 이름에도 멈추지 않게
   for (const r of last) (by[plain(r.dept, 40) || '미입력'] ??= []).push(r);
   return { people: last.length, avg: last.length ? avg(last) : 0, top: last.length ? Math.max(...last.map((r) => r.score)) : 0,
     depts: Object.entries(by).filter(([, l]) => l.length >= 3).map(([dept, l]) => ({ dept, avg: avg(l), count: l.length })).sort((a, b) => b.avg - a.avg) };
@@ -71,8 +71,14 @@ export default {
         const text = await req.text(); if (text.length > 3000) return reply(413, { ok: false });
         let body; try { body = JSON.parse(text); } catch { return reply(400, { ok: false }); }
         const one = entry(body); if (!one) return reply(400, { ok: false });
-        await write(env, [...await read(env), one]);
-        return reply(200, { ok: true });
+        // 창고는 통째로 덮어쓰는 방식이라 여럿이 같은 때 내면 한 건이 밀려날 수 있다 — 들어갔는지 다시 보고, 없으면 다시 넣는다
+        const mine = JSON.stringify(one);
+        for (let i = 0; i < 4; i++) {
+          await write(env, [...await read(env), one]);
+          await new Promise((r) => setTimeout(r, (env.WAIT ?? 700) * (1 + Math.random())));
+          if ((await read(env)).some((r) => JSON.stringify(r) === mine)) return reply(200, { ok: true });
+        }
+        throw new Error('저장이 거듭 밀림');
       }
       if (at === '/summary' && req.method === 'GET') {
         if (!(await env.SUBMITS.limit({ key: 'summary ' + ip })).success) return reply(429, { ok: false });
