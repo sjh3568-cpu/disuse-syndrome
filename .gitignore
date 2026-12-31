@@ -2,3 +2,7 @@
 .env
 .env.*
 *.db
+# 응답 파일은 공개 저장소에 올리지 않는다
+data/
+.wrangler/
+node_modules/

@@ -145,63 +145,24 @@
     <div id="deptRanking"><div class="loading">로딩 중...</div></div>
   </div>
 
-  <!-- 개인 TOP 10 -->
-  <div class="section">
-    <h2>👑 개인 TOP 10</h2>
-    <div id="personRanking"><div class="loading">로딩 중...</div></div>
-  </div>
-
 <script>
-const JSONBIN_ID  = '69cc6567856a682189e9b27b';
-const JSONBIN_KEY = '$2a$10$ZGwYAbI1H2ODzqkUFdhkB.ayoIOcAUUAt54OfOGsGfWwBE/2yjppu';
+// 이름 없는 요약만 받는다(부서는 3명 이상만) — 응답 전체는 관리자만
+const API = 'https://disuse-quiz.sjh3568.workers.dev';
 
-fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_ID}/latest`, {
-  headers: { 'X-Master-Key': JSONBIN_KEY }
-})
-.then(res => res.json())
+fetch(API + '/summary')
+.then(res => { if (!res.ok) throw new Error(res.status); return res.json(); })
 .then(data => {
-  const allRecords = Array.isArray(data.record) ? data.record.filter(r => !r.init) : [];
-
-  // 같은 이름+부서는 최신 응시 1개만 남김
-  const seenMap = new Map();
-  allRecords.forEach((r, i) => {
-    const key = `${r.name}__${r.dept || ''}`;
-    seenMap.set(key, i);
-  });
-  const records = Array.from(seenMap.values()).map(i => allRecords[i]);
-
-  if (records.length === 0) {
+  if (!data.people) {
     document.getElementById('subText').innerText = '아직 퀴즈 참여 기록이 없습니다.';
     document.getElementById('deptRanking').innerHTML = '<div class="empty">데이터 없음</div>';
-    document.getElementById('personRanking').innerHTML = '<div class="empty">데이터 없음</div>';
     return;
   }
+  document.getElementById('totalPeople').innerText = data.people + '명';
+  document.getElementById('avgScore').innerText = data.avg.toFixed(1) + '점';
+  document.getElementById('topScore').innerText = data.top + '점';
+  document.getElementById('subText').innerText = `총 ${data.people}명 참여 · 부서는 3명 이상만`;
 
-  // 요약 통계
-  const totalPeople = records.length;
-  const avgScore = (records.reduce((s, r) => s + r.score, 0) / totalPeople).toFixed(1);
-  const topScore = Math.max(...records.map(r => r.score));
-  document.getElementById('totalPeople').innerText = totalPeople + '명';
-  document.getElementById('avgScore').innerText = avgScore + '점';
-  document.getElementById('topScore').innerText = topScore + '점';
-  document.getElementById('subText').innerText = `총 ${totalPeople}명 참여 · 최근 업데이트`;
-
-  // 부서별 통계
-  const deptMap = {};
-  records.forEach(r => {
-    const dept = r.dept || '미입력';
-    if (!deptMap[dept]) deptMap[dept] = { scores: [], count: 0 };
-    deptMap[dept].scores.push(r.score);
-    deptMap[dept].count++;
-  });
-
-  const deptList = Object.entries(deptMap).map(([dept, info]) => ({
-    dept,
-    avg: info.scores.reduce((a, b) => a + b, 0) / info.count,
-    count: info.count
-  })).sort((a, b) => b.avg - a.avg);
-
-  const maxAvg = deptList[0].avg;
+  const deptList = data.depts;
   const deptEl = document.getElementById('deptRanking');
   deptEl.innerHTML = deptList.map((item, i) => {
     const rank = i + 1;
@@ -221,39 +182,11 @@ fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_ID}/latest`, {
         </div>
       </div>
     `;
-  }).join('');
-
-  // 개인 TOP 10 (점수 높은 순, 동점이면 최근 순)
-  const sorted = [...records].sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return 0;
-  }).slice(0, 10);
-
-  const personEl = document.getElementById('personRanking');
-  personEl.innerHTML = sorted.map((r, i) => {
-    const pct = Math.round((r.score / (r.total || 10)) * 100);
-    const scoreClass = pct >= 80 ? 'score-high' : pct >= 60 ? 'score-mid' : 'score-low';
-    const rankIcon = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i+1}위`;
-    const levelBadge = r.level === 'advanced'
-      ? `<span class="level-badge level-adv">심화</span>`
-      : `<span class="level-badge">기초</span>`;
-    return `
-      <div class="person-item">
-        <div class="rank-num ${i < 3 ? ['rank-1','rank-2','rank-3'][i] : 'rank-other'}">${rankIcon}</div>
-        <div class="person-info">
-          <div class="person-name">${r.name}${levelBadge}</div>
-          <div class="person-dept">${r.dept}</div>
-          <div class="person-date">${r.date}</div>
-        </div>
-        <div class="person-score ${scoreClass}">${r.score}점</div>
-      </div>
-    `;
-  }).join('');
+  }).join('') || '<div class="empty">3명 이상 참여한 부서가 없습니다</div>';
 })
 .catch(() => {
   document.getElementById('subText').innerText = '데이터를 불러오지 못했습니다.';
   document.getElementById('deptRanking').innerHTML = '<div class="empty">연결 오류</div>';
-  document.getElementById('personRanking').innerHTML = '<div class="empty">연결 오류</div>';
 });
 </script>
 </body>

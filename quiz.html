@@ -879,49 +879,44 @@ function copyReminder() {
   }
 }
 
-/* ───── JSONBin 저장 ───── */
-const JSONBIN_ID  = '69cc6567856a682189e9b27b';
-const JSONBIN_KEY = '$2a$10$ZGwYAbI1H2ODzqkUFdhkB.ayoIOcAUUAt54OfOGsGfWwBE/2yjppu';
+/* ───── 응답 내기 — 창구(server/worker.js)는 받기만 하고 읽기는 관리자만 ───── */
+const API = 'https://disuse-quiz.sjh3568.workers.dev';
 
 function saveResult() {
   const statusEl = document.getElementById('saveStatus');
-  statusEl.innerText = '결과 저장 중...';
-
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('ko-KR') + ' ' + now.toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit'});
 
   const newEntry = {
     name: userName,
     dept: userDept,
     hospital: userHospital,
-    date: dateStr,
-    score: score,
-    total: shuffledQuiz.length,
     level: levelType,
     items: itemResults.map((r, i) => ({ q: shuffledQuiz[i].originalIdx + 1, correct: r }))
   };
 
-  fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_ID}/latest`, {
-    headers: { 'X-Master-Key': JSONBIN_KEY }
-  })
-  .then(res => res.json())
-  .then(data => {
-    const existing = Array.isArray(data.record) ? data.record.filter(r => !r.init) : [];
-    const updated = [...existing, newEntry];
-    return fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_ID}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY },
-      body: JSON.stringify(updated)
+  const send = () => {
+    statusEl.className = 'save-status';
+    statusEl.innerText = '결과 저장 중...';
+    fetch(API + '/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newEntry)
+    })
+    .then(res => { if (!res.ok) throw new Error(res.status); })
+    .then(() => {
+      statusEl.className = 'save-status ok';
+      statusEl.innerText = '✅ 결과가 저장되었습니다.';
+    })
+    .catch(() => {
+      statusEl.className = 'save-status err';
+      statusEl.innerText = '⚠️ 저장하지 못했습니다. ';
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.innerText = '다시 저장';
+      again.onclick = send;
+      statusEl.appendChild(again);
     });
-  })
-  .then(() => {
-    statusEl.className = 'save-status ok';
-    statusEl.innerText = '✅ 결과가 저장되었습니다.';
-  })
-  .catch(() => {
-    statusEl.className = 'save-status err';
-    statusEl.innerText = '⚠️ 저장에 실패했습니다. (서버 확인 필요)';
-  });
+  };
+  send();
 }
 
 function restart() {

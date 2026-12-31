@@ -354,21 +354,19 @@
   </div>
 
 <script>
-const ADMIN_PW   = 'bokju1234';
+const API = 'https://disuse-quiz.sjh3568.workers.dev';
+let adminPw = '';   // 창구가 확인한다 — 화면에는 정답이 없고, 창을 닫으면 잊는다
 let currentData  = []; // 전체 데이터 캐시
-const JSONBIN_ID  = '69cc6567856a682189e9b27b';
-const JSONBIN_KEY = '$2a$10$ZGwYAbI1H2ODzqkUFdhkB.ayoIOcAUUAt54OfOGsGfWwBE/2yjppu';
+const auth = () => ({ Authorization: 'Bearer ' + encodeURIComponent(adminPw) });
 
 function doLogin() {
-  const pw = document.getElementById('pwInput').value;
-  if (pw === ADMIN_PW) {
-    document.getElementById('loginOverlay').style.display = 'none';
-    loadData();
-  } else {
-    document.getElementById('loginErr').innerText = '비밀번호가 틀렸습니다.';
-    document.getElementById('pwInput').value = '';
-    document.getElementById('pwInput').focus();
-  }
+  adminPw = document.getElementById('pwInput').value;
+  document.getElementById('loginErr').innerText = '확인 중...';
+  loadData().then(why => {
+    document.getElementById('loginErr').innerText = why;
+    if (!why) document.getElementById('loginOverlay').style.display = 'none';
+    else { adminPw = ''; document.getElementById('pwInput').value = ''; document.getElementById('pwInput').focus(); }
+  });
 }
 
 let currentLevel = 'all'; // 'all' | 'basic' | 'adv'
@@ -406,23 +404,20 @@ const advQTitles = [
   "Q10. KRIC 22 정의"
 ];
 
+// 되면 '', 안 되면 까닭 한 줄
 function loadData() {
-  fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_ID}/latest`, {
-    headers: { 'X-Master-Key': JSONBIN_KEY }
-  })
-  .then(res => res.json())
-  .then(data => {
-    const records = Array.isArray(data.record) ? data.record.filter(r => !r.init) : [];
-    currentData = records;
-    renderDashboard(records);
-  })
-  .catch(() => {
-    document.getElementById('barChartBasic').innerHTML = '<div class="no-data">아직 응답 데이터가 없습니다.</div>';
-    document.getElementById('barChartAdv').innerHTML   = '<div class="no-data">아직 응답 데이터가 없습니다.</div>';
-    document.getElementById('resultTable').innerHTML   = '<tr><td colspan="10" class="no-data">응답 데이터 없음</td></tr>';
-    ['totalCount','maxScore','avgPct','basicCount','basicAvg','advCount','advAvg'].forEach(id => {
-      document.getElementById(id).innerText = '-';
-    });
+  return fetch(API + '/admin', { headers: auth() })
+  .then(res => res.ok ? res.json() : Promise.reject(res.status))
+  .then(data => { currentData = data.rows; renderDashboard(currentData); return ''; })
+  .catch(code => code === 401 ? '비밀번호가 틀렸습니다.' : code === 429 ? '잠시 뒤 다시 해 주세요.' : '응답을 불러오지 못했습니다.');
+}
+
+function showEmpty() {
+  document.getElementById('barChartBasic').innerHTML = '<div class="no-data">아직 응답 데이터가 없습니다.</div>';
+  document.getElementById('barChartAdv').innerHTML   = '<div class="no-data">아직 응답 데이터가 없습니다.</div>';
+  document.getElementById('resultTable').innerHTML   = '<tr><td colspan="10" class="no-data">응답 데이터 없음</td></tr>';
+  ['totalCount','maxScore','avgPct','basicCount','basicAvg','advCount','advAvg'].forEach(id => {
+    document.getElementById(id).innerText = '-';
   });
 }
 
@@ -488,7 +483,7 @@ function renderGroupTable(dedupData, tbodyId, colspan) {
 }
 
 function renderDashboard(data) {
-  if (data.length === 0) { loadData(); return; }
+  if (data.length === 0) { showEmpty(); return; }
 
   const dedupAll   = deduplicateByLatest(data);
   const dedupBasic = deduplicateByLatest(data.filter(d => d.level !== 'advanced'));
@@ -592,22 +587,15 @@ function toggleDetail(id, e) {
 function deleteEntry(idx) {
   if (!confirm(`${currentData[idx].name} (${currentData[idx].hospital || '-'} ${currentData[idx].dept || '-'}) 님의 데이터를 삭제하시겠습니까?`)) return;
 
-  currentData.splice(idx, 1);
-
-  fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_ID}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY },
-    body: JSON.stringify(currentData)
+  const { name, date, score } = currentData[idx];
+  fetch(API + '/admin', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...auth() },
+    body: JSON.stringify({ idx, name, date, score })
   })
-  .then(res => res.json())
-  .then(() => {
-    alert('삭제되었습니다.');
-    renderDashboard(currentData);
-  })
-  .catch(() => alert('삭제 중 오류가 발생했습니다.'));
+  .then(res => { if (!res.ok) throw new Error(res.status); alert('삭제되었습니다.'); return loadData(); })
+  .catch(() => alert('삭제하지 못했습니다. 새로 고친 뒤 다시 해 주세요.'));
 }
-
-loadData();
 </script>
 </body>
 </html>

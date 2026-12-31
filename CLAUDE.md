@@ -51,7 +51,7 @@
 
 - **브라우저:** HTML 파일을 브라우저에서 바로 열면 됨
 - **로컬 서버:** `python -m http.server 8000` 실행 후 `http://localhost:8000` 접속
-- **PHP 기능:** `save.php`(구형 로컬 저장 방식)는 PHP 서버 필요(`php -S localhost:8000`), 현재는 JSONBin API를 사용하므로 거의 쓰이지 않음
+- **PHP 기능:** `save.php`(구형 로컬 저장 방식)는 PHP 서버 필요(`php -S localhost:8000`), 현재는 응답 창구(`server/`)를 쓰므로 쓰이지 않음
 
 ## 구조
 
@@ -68,16 +68,16 @@ index.html          ← 메인 메뉴
 
 ## 데이터 흐름
 
-1. **quiz.html** — 퀴즈 완료 시 결과를 JSONBin API(클라우드 JSON 저장소)에 POST
-2. **admin.html** — 같은 JSONBin 저장소에서 GET하여 통계 및 응답자 데이터 표시
-3. **save.php / data/results.json** — 구형 백업 방식, 현재 UI에서는 사용 안 함
+1. **quiz.html** — 퀴즈 완료 시 결과를 응답 창구(`server/worker.js`, Cloudflare)의 `/submit`에 POST. 점수·날짜는 창구가 셈
+2. **admin.html** — 관리자 비밀번호로 창구의 `/admin`에서 받아 통계 및 응답자 데이터 표시. **ranking.html**은 이름 없는 `/summary`만 씀
+3. **save.php** — 구형 저장 방식, 현재 UI에서는 사용 안 함. 이 저장소는 공개라 응답 파일(`data/`)을 올리지 않음
 
-JSONBin 인증 정보(`JSONBIN_ID`, `JSONBIN_KEY`)와 관리자 비밀번호(`ADMIN_PW`)는 `quiz.html`과 `admin.html`에 JS 상수로 하드코딩되어 있음.
+응답은 JSONBin에 있고, 그 열쇠와 관리자 비밀번호는 창구의 비밀 칸(`STORE_ID`·`STORE_KEY`·`ADMIN_PW`)에만 있음. **화면 파일에 열쇠·비밀번호를 적지 않는다.** 열쇠를 새로 만들면 `python3 server/set-secrets.py`로 넣음. 시험은 `node --test server/worker.test.mjs`, 올리기는 `server/`에서 `npx wrangler deploy`.
 
 ## 주요 구현 사항
 
 - **플래시카드:** 10개 Q&A 카드, CSS 3D 뒤집기 애니메이션, 알았어요/모르겠어요 표시, 진행 상황 메모리 내 추적
-- **퀴즈:** 매 로드 시 문제와 보기를 무작위 섞음, 완료 후 점수·이름·부서를 JSONBin에 저장
-- **관리자 대시보드:** JSONBin 전체 데이터 불러와 평균 계산, 문제별 정답률 막대 그래프, 부서별 통계, 삭제 기능(JSONBin PUT 호출)
+- **퀴즈:** 매 로드 시 문제와 보기를 무작위 섞음, 완료 후 창구에 저장, 실패하면 「다시 저장」 단추
+- **관리자 대시보드:** 로그인 뒤 창구에서 전체 데이터를 불러와 평균 계산, 문제별 정답률 막대 그래프, 부서별 통계, 한 건 삭제(창구 DELETE 호출)
 - **폰트:** `'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif` — 한국어 최적화
 - **색상 테마:** 페이지마다 다른 그라데이션 — index(짙은 파랑), flashcard(보라), quiz(청록/초록), admin(밝은 회색)

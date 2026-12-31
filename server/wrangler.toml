@@ -1,0 +1,16 @@
+# 비사용증후군 퀴즈 응답 창구 — 올리기: cd server && npx wrangler@4.163.0 deploy (비밀값은 여기 쓰지 않는다: set-secrets.py)
+name = "disuse-quiz"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[[ratelimits]]            # 병원은 한 주소로 나가므로 넉넉하게
+name = "SUBMITS"
+namespace_id = "7101"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "LOGINS"
+namespace_id = "7102"
+simple = { limit = 20, period = 60 }
